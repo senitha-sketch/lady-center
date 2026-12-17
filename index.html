@@ -1,420 +1,509 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Garment Scroll Sequence</title>
-  <style>
-    :root {
-      --bg: #0a0a0a;
-      --fg: #f5f5f3;
-      --muted: rgba(245, 245, 243, 0.62);
-      --hairline: rgba(245, 245, 243, 0.16);
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    html,
-    body {
-      background: var(--bg);
-      color: var(--fg);
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-      -webkit-font-smoothing: antialiased;
-      overscroll-behavior-y: none;
-    }
-
-    /* Scroll container driving the 120-frame scrub */
-    .sequence-stage {
-      position: relative;
-      height: 550vh;
-      background: var(--bg);
-    }
-
-    .sequence-sticky {
-      position: sticky;
-      top: 0;
-      width: 100%;
-      height: 100vh;
-      height: 100svh;
-      overflow: hidden;
-      background: var(--bg);
-    }
-
-    canvas#sequence-canvas {
-      display: block;
-      width: 100%;
-      height: 100%;
-    }
-
-    /* Editorial text beats synced to script timeline */
-    .beats {
-      position: absolute;
-      inset: 0;
-      pointer-events: none;
-    }
-
-    .beat {
-      position: absolute;
-      left: clamp(1.5rem, 5vw, 5rem);
-      bottom: clamp(2.5rem, 8vh, 5.5rem);
-      max-width: 26rem;
-      opacity: 0;
-      transform: translateY(16px);
-      transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .beat.is-active {
-      opacity: 1;
-      transform: translateY(0);
-    }
-
-    .beat-kicker {
-      font-size: 0.72rem;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 0.65rem;
-    }
-
-    .beat h1,
-    .beat h2 {
-      font-size: clamp(1.75rem, 3.6vw, 3rem);
-      font-weight: 400;
-      letter-spacing: -0.025em;
-      line-height: 1.08;
-      margin-bottom: 0.75rem;
-    }
-
-    .beat p {
-      font-size: 0.95rem;
-      line-height: 1.55;
-      color: var(--muted);
-    }
-
-    /* Minimal loading + scroll progress UI */
-    .loader {
-      position: fixed;
-      inset: 0;
-      z-index: 20;
-      display: grid;
-      place-items: center;
-      background: var(--bg);
-      transition: opacity 0.5s ease, visibility 0.5s ease;
-    }
-
-    .loader.is-done {
-      opacity: 0;
-      visibility: hidden;
-      pointer-events: none;
-    }
-
-    .loader-inner {
-      width: min(240px, 64vw);
-      text-align: center;
-    }
-
-    .loader-label {
-      font-size: 0.72rem;
-      letter-spacing: 0.18em;
-      text-transform: uppercase;
-      color: var(--muted);
-      margin-bottom: 0.85rem;
-    }
-
-    .loader-track {
-      height: 1px;
-      background: var(--hairline);
-      overflow: hidden;
-    }
-
-    .loader-bar {
-      height: 100%;
-      width: 0%;
-      background: var(--fg);
-      transition: width 0.12s linear;
-    }
-
-    .scroll-progress {
-      position: fixed;
-      right: clamp(1rem, 3vw, 2rem);
-      top: 50%;
-      transform: translateY(-50%);
-      width: 2px;
-      height: 110px;
-      background: var(--hairline);
-      z-index: 10;
-    }
-
-    .scroll-progress-fill {
-      width: 100%;
-      height: 0%;
-      background: var(--fg);
-    }
-
-    .after-section {
-      min-height: 60vh;
-      display: grid;
-      place-items: center;
-      padding: 4rem 1.5rem;
-      border-top: 1px solid var(--hairline);
-      text-align: center;
-      color: var(--muted);
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ravage Clothing | Athletic T-Shirts in Sri Lanka</title>
+<meta name="description" content="Ravage Clothing athletic performance tees. Rs 1,900.00. Cash on Delivery and Bank Transfer.">
+<script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
+<style type="text/tailwindcss">
+  @theme {
+    --font-sans: "Jost", "Century Gothic", ui-sans-serif, system-ui, sans-serif;
+    --color-ink: #111111;
+    --color-charcoal: #1f1f1f;
+    --color-coral: #ff4d4f;
+    --color-studio: #f2f1ef;
+  }
+  @layer base {
+    html { scroll-behavior: smooth; }
+    button, a, label, select { cursor: pointer; }
+    button:disabled { cursor: not-allowed; }
+    :focus-visible { outline: 2px solid #111; outline-offset: 2px; }
+  }
+  @utility field { @apply w-full border border-neutral-300 bg-white px-3 py-2.5 text-sm outline-none focus:border-ink; }
+  @utility btn-dark { @apply w-full bg-ink px-4 py-3.5 text-sm font-semibold uppercase tracking-widest text-white transition hover:bg-neutral-700; }
+</style>
+<link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
 </head>
-<body>
-  <!-- Initial preload overlay -->
-  <div class="loader" id="loader">
-    <div class="loader-inner">
-      <div class="loader-label" id="loader-label">Loading Sequence 0%</div>
-      <div class="loader-track">
-        <div class="loader-bar" id="loader-bar"></div>
-      </div>
+<body class="bg-white font-sans text-ink antialiased">
+
+<!-- Announcement bar -->
+<div class="bg-charcoal text-white text-[11px] sm:text-xs">
+  <div class="mx-auto flex max-w-7xl flex-col items-center gap-1 px-4 py-2 md:grid md:grid-cols-[1fr_auto_1fr]">
+    <span class="hidden md:block tracking-wide">EN | 🇱🇰 LKR</span>
+    <p class="text-center">🎁 Sign Up, Shop &amp; Save! 💙 Get 10% OFF Your First Order with <button id="copyPromo" class="font-bold underline underline-offset-2">RAVAGE10</button></p>
+    <span class="md:hidden text-neutral-400">EN | 🇱🇰 LKR</span>
+  </div>
+</div>
+
+<!-- Header -->
+<header class="sticky top-0 z-30 border-b border-neutral-200 bg-white">
+  <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
+    <a href="#/" class="whitespace-nowrap text-base font-extrabold tracking-[0.14em] sm:text-2xl">RAVAGE CLOTHING</a>
+    <nav class="hidden lg:flex items-center gap-8 text-sm font-medium tracking-wider" aria-label="Main">
+      <a href="#/new" class="hover:underline underline-offset-8">NEW IN</a>
+      <a href="#/men" class="hover:underline underline-offset-8">MEN</a>
+      <a href="#/collections" class="hover:underline underline-offset-8">COLLECTIONS</a>
+      <a href="#/gifts" class="hover:underline underline-offset-8">GIFTS</a>
+    </nav>
+    <div class="flex items-center gap-1 sm:gap-2">
+      <a href="#/sale" class="rounded-full bg-coral px-3 py-1 text-[11px] font-bold tracking-wider text-white">SALE</a>
+      <button id="searchBtn" class="p-1.5" aria-label="Search"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg></button>
+      <button id="accountBtn" class="p-1.5" aria-label="Account"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></button>
+      <button id="bagBtn" class="relative p-1.5" aria-label="Open shopping bag"><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="1.6" viewBox="0 0 24 24"><path d="M5 8h14l-1 13H6L5 8Z"/><path d="M9 10V6a3 3 0 0 1 6 0v4"/></svg>
+        <span id="bagCount" class="absolute -right-0.5 -top-0.5 grid h-4 min-w-4 place-items-center rounded-full bg-ink px-1 text-[10px] font-bold text-white" hidden>0</span></button>
     </div>
   </div>
-
-  <!-- Scroll indicator -->
-  <div class="scroll-progress" aria-hidden="true">
-    <div class="scroll-progress-fill" id="scroll-progress-fill"></div>
+  <nav class="flex justify-center gap-6 border-t border-neutral-100 py-2 text-xs font-medium tracking-wider lg:hidden" aria-label="Main mobile">
+    <a href="#/new">NEW IN</a><a href="#/men">MEN</a><a href="#/collections">COLLECTIONS</a><a href="#/gifts">GIFTS</a>
+  </nav>
+  <div id="searchBar" class="border-t border-neutral-200" hidden>
+    <div class="mx-auto max-w-7xl px-4 py-3"><input id="searchInput" type="search" class="field" placeholder="Search tees by colour or name…" aria-label="Search products"></div>
   </div>
+</header>
 
-  <!-- Sticky scroll sequence -->
-  <section class="sequence-stage" id="sequence-stage">
-    <div class="sequence-sticky">
-      <canvas id="sequence-canvas"></canvas>
+<main class="mx-auto min-h-[60vh] max-w-7xl px-4">
 
-      <div class="beats">
-        <!-- 0.00 - 0.12: hero settle -->
-        <div class="beat" data-start="0.00" data-end="0.13">
-          <div class="beat-kicker">01 / Silhouette</div>
-          <h1>The Finished Piece</h1>
-          <p>Tailored outer shell in studio black. Scroll to inspect the internal construction.</p>
-        </div>
-
-        <!-- 0.12 - 0.50: take apart + hold -->
-        <div class="beat" data-start="0.20" data-end="0.49">
-          <div class="beat-kicker">02 / Deconstruction</div>
-          <h2>Layered Architecture</h2>
-          <p>Panels, interlining, and seam tape separate to reveal how weight and structure are balanced.</p>
-        </div>
-
-        <!-- 0.50 - 0.70: assembly -->
-        <div class="beat" data-start="0.54" data-end="0.72">
-          <div class="beat-kicker">03 / Assembly</div>
-          <h2>Precision Alignment</h2>
-          <p>Each component locks back into the main pattern with zero excess bulk.</p>
-        </div>
-
-        <!-- 0.70 - 1.00: push-in + close-up -->
-        <div class="beat" data-start="0.80" data-end="1.00">
-          <div class="beat-kicker">04 / Detail</div>
-          <h2>Surface &amp; Stitch</h2>
-          <p>High-density weave and reinforced finishing captured up close.</p>
-        </div>
-      </div>
+  <!-- Collection view -->
+  <section id="collectionView" class="py-8 md:py-12">
+    <div class="mb-8 text-center">
+      <h1 id="collectionTitle" class="text-2xl font-semibold uppercase tracking-[0.2em] md:text-3xl">New In</h1>
+      <p id="collectionSub" class="mt-2 text-sm text-neutral-500"></p>
+    </div>
+    <div id="grid" class="grid grid-cols-2 gap-x-3 gap-y-8 lg:grid-cols-4 lg:gap-x-5"></div>
+    <div id="videoBlock" class="mt-14" hidden>
+      <h2 class="mb-5 text-center text-xl font-semibold uppercase tracking-[0.2em]">Ravage in Motion</h2>
+      <video id="brandVideo" class="aspect-video w-full bg-black" controls muted playsinline preload="metadata"></video>
     </div>
   </section>
 
-  <section class="after-section">
+  <!-- Product view -->
+  <section id="productView" class="py-6" hidden></section>
+</main>
+
+<!-- Footer -->
+<footer class="mt-16 border-t border-neutral-200 bg-neutral-50">
+  <div class="mx-auto grid max-w-7xl gap-8 px-4 py-12 text-sm text-neutral-600 md:grid-cols-3">
     <div>
-      <p>End of sequence — add product specs, sizing, or purchase actions here.</p>
+      <p class="text-lg font-extrabold tracking-[0.14em] text-ink">RAVAGE CLOTHING</p>
+      <p class="mt-3">Athletic tees, made to move. Sri Lanka.</p>
     </div>
-  </section>
+    <div>
+      <h2 class="mb-3 font-semibold uppercase tracking-widest text-ink">Customer Care</h2>
+      <ul class="space-y-2">
+        <li><a id="footerWa" href="#" class="hover:text-ink">Chat with us on WhatsApp</a></li>
+        <li><button data-sizechart class="hover:text-ink">Size Chart</button></li>
+        <li>Cash on Delivery &amp; Bank Transfer</li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="mb-3 font-semibold uppercase tracking-widest text-ink">Follow</h2>
+      <ul class="space-y-2">
+        <li><a id="igLink" target="_blank" rel="noopener" class="hover:text-ink">Instagram</a></li>
+        <li><a id="fbLink" target="_blank" rel="noopener" class="hover:text-ink">Facebook</a></li>
+        <li><a id="ttLink" target="_blank" rel="noopener" class="hover:text-ink">TikTok</a></li>
+      </ul>
+    </div>
+  </div>
+  <p class="border-t border-neutral-200 py-4 text-center text-xs text-neutral-500">© <span id="year"></span> Ravage Clothing. All rights reserved.</p>
+</footer>
 
-  <script>
-    (() => {
-      // --- Config: match your Python script output ---
-      const GARMENT_NAME = "jacket"; // <name> passed to build-standin-frames.py
-      const FRAMES_BASE = "./public/frames"; // use "/frames" if public/ is web root
-      const FRAME_COUNT = 120;
-      const BG_COLOR = "#0a0a0a";
-      const FIT_MODE = "contain"; // "contain" preserves full garment; "cover" fills edge-to-edge
+<!-- Floating buttons -->
+<div class="fixed bottom-4 right-4 z-20 flex flex-col items-center gap-3">
+  <button id="topBtn" class="grid h-11 w-11 place-items-center rounded-full border border-neutral-300 bg-white shadow" aria-label="Scroll to top" hidden><svg class="h-5 w-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m6 15 6-6 6 6"/></svg></button>
+  <button id="chatBtn" class="grid h-14 w-14 place-items-center rounded-full bg-[#25D366] text-white shadow-lg" aria-label="Chat on WhatsApp"><svg class="h-7 w-7" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24"><path d="M21 12a9 9 0 0 1-13.5 7.8L3 21l1.2-4.5A9 9 0 1 1 21 12Z"/></svg></button>
+</div>
 
-      const stage = document.getElementById("sequence-stage");
-      const canvas = document.getElementById("sequence-canvas");
-      const ctx = canvas.getContext("2d", { alpha: false });
-      const loader = document.getElementById("loader");
-      const loaderLabel = document.getElementById("loader-label");
-      const loaderBar = document.getElementById("loader-bar");
-      const progressFill = document.getElementById("scroll-progress-fill");
-      const beats = [...document.querySelectorAll(".beat")];
+<!-- Bag drawer -->
+<div id="overlay" class="fixed inset-0 z-40 bg-black/40" hidden></div>
+<aside id="drawer" class="fixed right-0 top-0 z-50 flex h-dvh w-full max-w-md translate-x-full flex-col bg-white shadow-2xl transition-transform duration-300 invisible" role="dialog" aria-modal="true" aria-label="Shopping bag">
+  <div class="flex items-center justify-between border-b border-neutral-200 px-5 py-4">
+    <h2 class="font-semibold uppercase tracking-widest">Shopping Bag</h2>
+    <button id="closeBag" class="text-2xl leading-none" aria-label="Close">×</button>
+  </div>
+  <div class="flex-1 overflow-y-auto px-5 py-4">
+    <div id="bagItems"></div>
 
-      const cache = {
-        landscape: new Array(FRAME_COUNT),
-        portrait: new Array(FRAME_COUNT),
-      };
+    <div id="checkout">
+      <div class="mt-4 flex gap-2">
+        <input id="promoInput" class="field uppercase" placeholder="Promo code" aria-label="Promo code">
+        <button id="promoBtn" class="border border-ink px-4 text-sm font-semibold uppercase">Apply</button>
+      </div>
+      <p id="promoMsg" class="mt-1 text-xs"></p>
 
-      let activeVariant = getVariant();
-      let currentProgress = 0;
-      let targetProgress = 0;
-      let lastDrawnVariant = null;
-      let lastDrawnIndex = -1;
+      <dl class="mt-4 space-y-1 border-y border-neutral-200 py-3 text-sm">
+        <div class="flex justify-between"><dt>Subtotal</dt><dd id="subtotal"></dd></div>
+        <div class="flex justify-between text-green-700" id="discountRow" hidden><dt>Discount (RAVAGE10)</dt><dd id="discount"></dd></div>
+        <div class="flex justify-between"><dt>Delivery</dt><dd id="delivery"></dd></div>
+        <div class="flex justify-between pt-1 text-base font-bold"><dt>Total</dt><dd id="total"></dd></div>
+      </dl>
 
-      function getVariant() {
-        return window.innerWidth >= window.innerHeight ? "landscape" : "portrait";
-      }
+      <form id="orderForm" class="mt-4 space-y-3" novalidate>
+        <h3 class="text-sm font-semibold uppercase tracking-widest">Delivery Details</h3>
+        <input class="field" name="name" placeholder="Full name" autocomplete="name" aria-label="Full name" required>
+        <textarea class="field" name="address" rows="2" placeholder="Address" autocomplete="street-address" aria-label="Address" required></textarea>
+        <input class="field" name="city" placeholder="City" autocomplete="address-level2" aria-label="City" required>
+        <input class="field" name="phone" type="tel" placeholder="Phone (07X XXX XXXX)" autocomplete="tel" aria-label="Phone" required>
+        <fieldset class="space-y-2 text-sm">
+          <legend class="mb-2 font-semibold uppercase tracking-widest">Payment</legend>
+          <label class="flex items-center gap-2 border border-neutral-300 p-3"><input type="radio" name="payment" value="Cash on Delivery (COD)" checked class="accent-black"> Cash on Delivery (COD)</label>
+          <label class="flex items-center gap-2 border border-neutral-300 p-3"><input type="radio" name="payment" value="Bank Transfer" class="accent-black"> Bank Transfer</label>
+          <p id="bankInfo" class="whitespace-pre-line bg-studio p-3 text-xs" hidden></p>
+        </fieldset>
+        <p id="formError" class="text-sm text-coral" role="alert"></p>
+        <button class="btn-dark" type="submit">Send Order via WhatsApp</button>
+        <p class="text-center text-xs text-neutral-500">Your order is confirmed once we reply on WhatsApp.</p>
+      </form>
+    </div>
+  </div>
+</aside>
 
-      function frameUrl(variant, index) {
-        const num = String(index + 1).padStart(4, "0");
-        return `${FRAMES_BASE}/${GARMENT_NAME}/${variant}/frame_${num}.webp`;
-      }
+<!-- Modal -->
+<dialog id="modal" class="m-auto w-[min(92vw,32rem)] bg-white p-6 text-ink backdrop:bg-black/50">
+  <div class="mb-4 flex items-center justify-between">
+    <h2 id="modalTitle" class="font-semibold uppercase tracking-widest"></h2>
+    <button id="modalClose" class="text-2xl leading-none" aria-label="Close">×</button>
+  </div>
+  <div id="modalBody"></div>
+</dialog>
 
-      function clamp(val, min, max) {
-        return Math.max(min, Math.min(max, val));
-      }
+<div id="toast" class="pointer-events-none fixed bottom-4 left-1/2 z-[60] w-max max-w-[85vw] -translate-x-1/2 bg-ink px-4 py-2.5 text-sm text-white shadow-lg" role="status" hidden></div>
 
-      function resizeCanvas() {
-        const dpr = Math.min(window.devicePixelRatio || 1, 2);
-        const w = canvas.clientWidth;
-        const h = canvas.clientHeight;
-        canvas.width = Math.round(w * dpr);
-        canvas.height = Math.round(h * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        lastDrawnIndex = -1; // force redraw
-      }
+<script>
+/* ============ EDIT YOUR STORE SETTINGS HERE ============ */
+const CONFIG = {
+  whatsapp: "",            // your number, country code, digits only. e.g. "94771234567"
+  deliveryFee: null,       // e.g. 350. null = "confirmed on WhatsApp"
+  bankDetails: "Bank account details will be sent to you on WhatsApp.",
+  instagram: "https://www.instagram.com/",
+  facebook: "https://www.facebook.com/",
+  tiktok: "https://www.tiktok.com/",
+  productName: "Ravage Performance Tee",
+  video: "",               // your own brand video, e.g. "videos/ravage.mp4". The section stays hidden while empty.
+  price: 1900,
+  promo: { code: "RAVAGE10", rate: 0.10 }
+};
 
-      function preloadVariant(variant) {
-        const images = cache[variant];
-        let loadedCount = 0;
+// Add your photos to images: [] (first one = main). Use file paths, URLs or data URIs.
+// e.g. images: ["photos/navy-front.jpg", "photos/navy-back.jpg"]
+// soldOut: sizes shown struck through.
+const PRODUCTS = [
+  { id: "navy",  colour: "Navy Blue",    sku: "RVG-DF01", hex: "#1f2d50", soldOut: ["XS"], images: [] },
+  { id: "white", colour: "White",        sku: "RVG-DF02", hex: "#fbfbfa", soldOut: [],     images: [] },
+  { id: "black", colour: "Black",        sku: "RVG-DF03", hex: "#19191b", soldOut: [],     images: [] },
+  { id: "grey",  colour: "Heather Grey", sku: "RVG-DF04", hex: "#a9abae", soldOut: [],     images: [], heather: true }
+];
+const SIZES = ["XS", "S", "M", "L", "XL"];
+// SAMPLE measurements in inches [size, chest, length]. Replace with your garment's real ones.
+const SIZE_CHART = [["XS",36,26],["S",38,27],["M",40,28],["L",42,29],["XL",44,30]];
+/* ======================================================= */
 
-        // If already populated, dismiss loader immediately
-        if (images[0] && images.every((img) => img && img.complete)) {
-          loader.classList.add("is-done");
-          return;
-        }
+const $ = s => document.querySelector(s);
+const money = n => "Rs " + n.toLocaleString("en-LK", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const instalment = n => money(Math.floor(n / 3 * 100 + 0.0001) / 100);
+const title = p => `${CONFIG.productName} – ${p.colour}`;
+const byId = id => PRODUCTS.find(p => p.id === id);
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
 
-        for (let i = 0; i < FRAME_COUNT; i++) {
-          if (images[i]) {
-            if (images[i].complete) loadedCount++;
-            continue;
-          }
+/* ---- Placeholder illustrations, used until photos are added ---- */
+function teeSVG(p, view = 0) {
+  const light = p.id === "white" || p.id === "grey";
+  const line = light ? "#00000026" : "#ffffff2e";
+  const ink = light ? "#111" : "#fff";
+  const uid = p.id + view + Math.random().toString(36).slice(2, 7);
+  const body = "M145 100 C165 112 235 112 255 100 L318 125 L362 205 L313 232 L292 200 C286 270 290 350 296 420 C240 432 160 432 104 420 C110 350 114 270 108 200 L87 232 L38 205 L82 125 Z";
+  const neck = view === 1 ? "M145 100 C165 116 235 116 255 100" : "M145 100 C155 145 245 145 255 100";
+  const box = view === 2 ? "110 90 180 225" : "0 0 400 500";
+  return `<svg viewBox="${box}" class="h-full w-full" role="img" aria-label="${p.colour} tee illustration, ${["front","back","detail"][view]}" preserveAspectRatio="xMidYMid slice">
+    <defs>
+      <linearGradient id="s${uid}" x1="0" x2="1"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset=".3" stop-color="#000" stop-opacity="0"/><stop offset=".55" stop-color="#fff" stop-opacity=".07"/><stop offset="1" stop-color="#000" stop-opacity=".2"/></linearGradient>
+      <pattern id="h${uid}" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="1" cy="2" r=".8" fill="#55575b"/><circle cx="4" cy="5" r=".7" fill="#e4e5e7"/></pattern>
+    </defs>
+    <rect x="-100" y="-100" width="600" height="700" fill="#f2f1ef"/>
+    <ellipse cx="200" cy="438" rx="120" ry="9" fill="#000" opacity=".08"/>
+    <path d="${body}" fill="${p.hex}" stroke="${line}"/>
+    ${p.heather ? `<path d="${body}" fill="url(#h${uid})" opacity=".65"/>` : ""}
+    <path d="${body}" fill="url(#s${uid})"/>
+    <path d="${neck}" fill="none" stroke="${line}" stroke-width="7"/>
+    <path d="M108 200 L126 135 M292 200 L274 135 M106 408 C160 420 240 420 294 408" fill="none" stroke="${line}" stroke-width="1.5"/>
+    ${view === 1
+      ? `<text x="200" y="175" text-anchor="middle" font-family="sans-serif" font-size="15" font-weight="800" letter-spacing="4" fill="${ink}">RAVAGE</text>`
+      : `<text x="245" y="180" text-anchor="middle" font-family="sans-serif" font-size="11" font-weight="800" letter-spacing="2" fill="${ink}">RAVAGE</text>`}
+  </svg>`;
+}
+const viewCount = p => p.images.length || 3;
+const media = (p, i = 0) => p.images.length
+  ? `<img src="${p.images[i]}" alt="${title(p)}" class="h-full w-full object-cover" loading="lazy">`
+  : teeSVG(p, i);
 
-          const img = new Image();
-          img.decoding = "async";
-          img.src = frameUrl(variant, i);
+/* ---- UI helpers ---- */
+let toastTimer;
+function toast(msg) {
+  const t = $("#toast"); t.textContent = msg; t.hidden = false;
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => t.hidden = true, 3500);
+}
+function openWhatsApp(message) {
+  if (!/^\d{9,15}$/.test(CONFIG.whatsapp)) { toast("WhatsApp number not set up yet."); return false; }
+  const a = Object.assign(document.createElement("a"), {
+    href: `https://wa.me/${CONFIG.whatsapp}?text=${encodeURIComponent(message)}`, target: "_blank", rel: "noopener"
+  });
+  document.body.append(a); a.click(); a.remove();
+  return true;
+}
+function modal(heading, html) {
+  $("#modalTitle").textContent = heading; $("#modalBody").innerHTML = html; $("#modal").showModal();
+}
+function sizeChart() {
+  modal("Size Chart", `<table class="w-full text-center text-sm">
+    <thead class="bg-studio"><tr><th class="p-2">Size</th><th>Chest (in)</th><th>Length (in)</th></tr></thead>
+    <tbody>${SIZE_CHART.map(r => `<tr class="border-b border-neutral-200">${r.map(c => `<td class="p-2">${c}</td>`).join("")}</tr>`).join("")}</tbody></table>
+    <p class="mt-3 text-xs text-neutral-500">Approximate guide. Message us to confirm your fit before ordering.</p>`);
+}
 
-          img.onload = () => {
-            loadedCount++;
-            if (variant === activeVariant) {
-              const pct = Math.round((loadedCount / FRAME_COUNT) * 100);
-              loaderBar.style.width = `${pct}%`;
-              loaderLabel.textContent = `Loading Sequence ${pct}%`;
+/* ---- Collection ---- */
+const COLLECTIONS = {
+  new: ["New In", "The latest performance tees."],
+  men: ["Men", "Athletic tees for training and everyday wear."],
+  collections: ["Collections", "The Performance Collection in four colours."],
+  gifts: ["Gifts", "Pick a colour and size for someone who trains."],
+  sale: ["Sale", "Use code RAVAGE10 for 10% off your first order."]
+};
+function renderGrid(query = "") {
+  const q = query.trim().toLowerCase();
+  const list = PRODUCTS.filter(p => `${title(p)} ${p.sku}`.toLowerCase().includes(q));
+  $("#grid").innerHTML = list.length ? list.map(p => `
+    <a href="#/product/${p.id}" class="group block">
+      <div class="aspect-[4/5] overflow-hidden bg-studio"><div class="h-full w-full transition duration-500 group-hover:scale-105">${media(p)}</div></div>
+      <h3 class="mt-3 text-sm leading-snug">${title(p)}</h3>
+      <p class="mt-1 font-bold">${money(CONFIG.price)}</p>
+      <p class="mt-0.5 text-[11px] text-neutral-500 sm:text-xs">3 X ${instalment(CONFIG.price)} with Mintpay or KOKO</p>
+    </a>`).join("") : `<p class="col-span-full py-12 text-center text-neutral-500">No tees match your search.</p>`;
+}
 
-              // Draw frame 1 as soon as it arrives
-              if (i === 0 && lastDrawnIndex === -1) {
-                drawFrame(variant, 0);
-              }
-              // Fade out loader once enough frames are buffered
-              if (loadedCount >= Math.min(FRAME_COUNT, 24) && images[0]?.complete) {
-                loader.classList.add("is-done");
-              }
-            }
-          };
+/* ---- Product detail ---- */
+let current = null, size = null;
+function renderProduct(p) {
+  current = p; size = null;
+  $("#productView").innerHTML = `
+  <nav class="mb-5 text-xs text-neutral-500" aria-label="Breadcrumb"><a href="#/" class="hover:text-ink">Home</a> / <span class="text-ink">${title(p)}</span></nav>
+  <div class="grid gap-8 md:grid-cols-2 lg:gap-14">
+    <div class="flex flex-col-reverse gap-3 sm:flex-row">
+      <div class="flex gap-3 sm:flex-col">
+        ${Array.from({ length: viewCount(p) }, (_, i) => `<button data-thumb="${i}" class="aspect-[4/5] w-16 shrink-0 overflow-hidden border ${i ? "border-transparent" : "border-ink"}" aria-label="View image ${i + 1}">${media(p, i)}</button>`).join("")}
+      </div>
+      <div id="mainImg" class="aspect-[4/5] flex-1 self-start overflow-hidden bg-studio">${media(p)}</div>
+    </div>
+    <div class="max-w-md">
+      <h1 class="text-2xl font-bold leading-tight lg:text-3xl">${title(p)}</h1>
+      <p class="mt-2 text-xs tracking-widest text-neutral-500">SKU: ${p.sku}</p>
+      <p class="mt-4 text-2xl font-bold">${money(CONFIG.price)}</p>
+      <p class="mt-1 text-sm text-neutral-500">Shipping calculated at checkout.</p>
+      <p class="mt-3 border border-neutral-200 bg-neutral-50 p-3 text-sm">3 installments of <b>${instalment(CONFIG.price)}</b> with <b>Mintpay</b> or <b>KOKO</b></p>
 
-          img.onerror = () => {
-            loadedCount++;
-          };
+      <div class="mt-6 flex items-center gap-2">
+        <span class="text-xs font-semibold tracking-widest">COLOUR: ${p.colour.toUpperCase()}</span>
+      </div>
+      <div class="mt-2 flex gap-2">${PRODUCTS.map(c => `<a href="#/product/${c.id}" aria-label="${c.colour}" title="${c.colour}" class="h-8 w-8 rounded-full border border-neutral-300 ${c.id === p.id ? "ring-2 ring-ink ring-offset-2" : ""}" style="background:${c.hex}"></a>`).join("")}</div>
 
-          images[i] = img;
-        }
-      }
+      <div class="mt-6 flex items-center justify-between">
+        <span class="text-xs font-semibold tracking-widest">SELECT SIZE</span>
+        <button data-sizechart class="text-xs underline underline-offset-4">Size Chart</button>
+      </div>
+      <div class="mt-2 grid grid-cols-5 gap-2">
+        ${SIZES.map(s => {
+          const out = p.soldOut.includes(s);
+          return `<button data-size="${s}" aria-pressed="false" ${out ? `disabled aria-label="${s} out of stock"` : ""} class="border py-2.5 text-sm ${out ? "border-neutral-200 text-neutral-400 line-through" : "border-neutral-300 hover:border-ink"}">${s}</button>`;
+        }).join("")}
+      </div>
+      <p id="sizeError" class="mt-2 text-sm text-coral" role="alert"></p>
+      <button id="addBtn" class="btn-dark mt-3">Add to Bag</button>
+      <button id="waBtn" class="mt-3 w-full border border-[#128C4A] px-4 py-3.5 text-sm font-semibold uppercase tracking-widest text-[#128C4A] hover:bg-green-50">Order via WhatsApp</button>
+    </div>
+  </div>`;
+}
 
-      function findNearestLoaded(variant, index) {
-        const list = cache[variant];
-        if (list[index]?.complete && list[index].naturalWidth > 0) return list[index];
+/* ---- Bag ---- */
+let bag = store.get("ravage-bag", []).filter(i => byId(i.id) && SIZES.includes(i.size) && !byId(i.id).soldOut.includes(i.size) && i.qty > 0);
+let promoOn = store.get("ravage-promo", false);
 
-        for (let offset = 1; offset < FRAME_COUNT; offset++) {
-          const prev = list[index - offset];
-          if (prev?.complete && prev.naturalWidth > 0) return prev;
-          const next = list[index + offset];
-          if (next?.complete && next.naturalWidth > 0) return next;
-        }
-        return null;
-      }
+function totals() {
+  const sub = bag.reduce((n, i) => n + i.qty * CONFIG.price, 0);
+  const disc = promoOn ? Math.round(sub * CONFIG.promo.rate * 100) / 100 : 0;
+  const fee = CONFIG.deliveryFee ?? 0;
+  return { sub, disc, total: sub - disc + (sub ? fee : 0) };
+}
+const feeText = () => CONFIG.deliveryFee === null ? "Confirmed on WhatsApp" : money(CONFIG.deliveryFee);
 
-      function drawFrame(variant, index) {
-        const img = findNearestLoaded(variant, index);
-        if (!img) return;
+function renderBag() {
+  store.set("ravage-bag", bag); store.set("ravage-promo", promoOn);
+  const count = bag.reduce((n, i) => n + i.qty, 0);
+  $("#bagCount").textContent = count; $("#bagCount").hidden = !count;
+  $("#checkout").hidden = !count;
+  $("#bagItems").innerHTML = count ? bag.map((i, n) => {
+    const p = byId(i.id);
+    return `<div class="flex gap-3 border-b border-neutral-100 py-3">
+      <div class="h-24 w-20 shrink-0 overflow-hidden bg-studio">${media(p)}</div>
+      <div class="flex-1 text-sm">
+        <p class="leading-snug">${title(p)}</p>
+        <p class="text-xs text-neutral-500">Size: ${i.size}</p>
+        <div class="mt-2 flex items-center justify-between">
+          <div class="flex items-center border border-neutral-300">
+            <button data-qty="-1" data-i="${n}" class="px-2.5 py-1" aria-label="Decrease quantity">−</button>
+            <span class="w-7 text-center">${i.qty}</span>
+            <button data-qty="1" data-i="${n}" class="px-2.5 py-1" aria-label="Increase quantity">+</button>
+          </div>
+          <b>${money(i.qty * CONFIG.price)}</b>
+        </div>
+        <button data-remove="${n}" class="mt-1 text-xs text-neutral-500 underline">Remove</button>
+      </div></div>`;
+  }).join("") : `<div class="py-16 text-center text-neutral-500"><p>Your bag is empty.</p><button data-close class="btn-dark mt-6">Continue Shopping</button></div>`;
+  const t = totals();
+  $("#subtotal").textContent = money(t.sub);
+  $("#discountRow").hidden = !promoOn;
+  $("#discount").textContent = "− " + money(t.disc);
+  $("#delivery").textContent = feeText();
+  $("#total").textContent = money(t.total) + (CONFIG.deliveryFee === null ? " + delivery" : "");
+  if (promoOn) { $("#promoInput").value = CONFIG.promo.code; $("#promoMsg").textContent = "10% off applied."; $("#promoMsg").className = "mt-1 text-xs text-green-700"; }
+}
+function addToBag(id, s) {
+  const found = bag.find(i => i.id === id && i.size === s);
+  if (found) found.qty = Math.min(found.qty + 1, 10); else bag.push({ id, size: s, qty: 1 });
+  renderBag(); setDrawer(true);
+}
+let opener = null;
+function setDrawer(open) {
+  if (open) opener = document.activeElement;
+  $("#drawer").classList.toggle("translate-x-full", !open);
+  $("#drawer").classList.toggle("invisible", !open);
+  $("#overlay").hidden = !open;
+  document.body.style.overflow = open ? "hidden" : "";
+  if (open) setTimeout(() => $("#closeBag").focus(), 50); else opener?.focus?.();
+}
 
-        const cw = canvas.clientWidth;
-        const ch = canvas.clientHeight;
-        const iw = img.naturalWidth;
-        const ih = img.naturalHeight;
+/* ---- Routing ---- */
+function route() {
+  const [, page = "new", id] = location.hash.split("/");
+  const p = page === "product" && byId(id);
+  $("#productView").hidden = !p;
+  $("#collectionView").hidden = !!p;
+  if (p) renderProduct(p);
+  else {
+    const [h, sub] = COLLECTIONS[page] || COLLECTIONS.new;
+    $("#collectionTitle").textContent = h; $("#collectionSub").textContent = sub;
+    $("#searchInput").value = ""; renderGrid();
+  }
+  document.title = (p ? title(p) : "Athletic T-Shirts") + " | Ravage Clothing";
+  setDrawer(false);
+  window.scrollTo({ top: 0, behavior: "instant" });
+}
 
-        const scale =
-          FIT_MODE === "cover"
-            ? Math.max(cw / iw, ch / ih)
-            : Math.min(cw / iw, ch / ih);
+/* ---- Events ---- */
+document.addEventListener("click", e => {
+  const el = e.target.closest("button, a"); if (!el) return;
+  const d = el.dataset;
+  if ("sizechart" in d) sizeChart();
+  if ("close" in d) setDrawer(false);
+  if (d.thumb !== undefined) {
+    $("#mainImg").innerHTML = media(current, +d.thumb);
+    document.querySelectorAll("[data-thumb]").forEach(b => { b.classList.toggle("border-ink", b === el); b.classList.toggle("border-transparent", b !== el); });
+  }
+  if (d.size) {
+    size = d.size; $("#sizeError").textContent = "";
+    document.querySelectorAll("[data-size]").forEach(b => {
+      const on = b === el; b.setAttribute("aria-pressed", on);
+      ["bg-ink", "text-white", "border-ink"].forEach(c => b.classList.toggle(c, on));
+    });
+  }
+  if (el.id === "addBtn" || el.id === "waBtn") {
+    if (!size) { $("#sizeError").textContent = "Please select a size."; return; }
+    if (el.id === "addBtn") addToBag(current.id, size);
+    else openWhatsApp(`Hi Ravage Clothing! I'd like to order:\n${title(current)}\nSKU: ${current.sku}\nSize: ${size}\nPrice: ${money(CONFIG.price)}`);
+  }
+  if (d.qty) {
+    const i = bag[+d.i]; i.qty = Math.min(i.qty + +d.qty, 10);
+    if (i.qty < 1) bag.splice(+d.i, 1);
+    renderBag();
+  }
+  if (d.remove !== undefined) { bag.splice(+d.remove, 1); renderBag(); }
+});
 
-        const dw = iw * scale;
-        const dh = ih * scale;
-        const dx = (cw - dw) * 0.5;
-        const dy = (ch - dh) * 0.5;
+$("#bagBtn").onclick = () => setDrawer(true);
+$("#closeBag").onclick = $("#overlay").onclick = () => setDrawer(false);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("#modal").open) setDrawer(false); });
+$("#modalClose").onclick = () => $("#modal").close();
 
-        ctx.fillStyle = BG_COLOR;
-        ctx.fillRect(0, 0, cw, ch);
-        ctx.drawImage(img, dx, dy, dw, dh);
+$("#promoBtn").onclick = () => {
+  promoOn = $("#promoInput").value.trim().toUpperCase() === CONFIG.promo.code;
+  renderBag();
+  if (!promoOn) { $("#promoMsg").textContent = "That code isn't valid."; $("#promoMsg").className = "mt-1 text-xs text-coral"; }
+};
+$("#promoInput").onkeydown = e => { if (e.key === "Enter") $("#promoBtn").click(); };
+$("#copyPromo").onclick = () => {
+  navigator.clipboard?.writeText(CONFIG.promo.code).then(() => toast("RAVAGE10 copied"), () => toast("Use code RAVAGE10 at checkout"));
+};
 
-        lastDrawnVariant = variant;
-        lastDrawnIndex = index;
-      }
+$("#searchBtn").onclick = () => {
+  const bar = $("#searchBar"); bar.hidden = !bar.hidden;
+  if (!bar.hidden) $("#searchInput").focus();
+};
+$("#searchInput").oninput = e => {
+  const q = e.target.value;
+  if (!$("#productView").hidden) { history.pushState(null, "", "#/"); route(); e.target.value = q; }
+  renderGrid(q);
+};
 
-      function updateScrollTarget() {
-        const rect = stage.getBoundingClientRect();
-        const scrollable = stage.offsetHeight - window.innerHeight;
-        targetProgress = scrollable > 0 ? clamp(-rect.top / scrollable, 0, 1) : 0;
-      }
+$("#accountBtn").onclick = () => {
+  const saved = store.get("ravage-customer", null);
+  modal("My Details", `<p class="text-sm text-neutral-600">${saved ? "Your delivery details are saved on this device for faster checkout." : "No account needed. Your delivery details are saved on this device after your first order."}</p>
+    ${saved ? `<button id="forget" class="btn-dark mt-4">Remove saved details</button>` : ""}`);
+  if (saved) $("#forget").onclick = () => { store.set("ravage-customer", null); $("#orderForm").reset(); updateBank(); $("#modal").close(); toast("Details removed"); };
+};
 
-      function updateBeats(p) {
-        for (const el of beats) {
-          const start = parseFloat(el.dataset.start);
-          const end = parseFloat(el.dataset.end);
-          el.classList.toggle("is-active", p >= start && p <= end);
-        }
-        progressFill.style.height = `${(p * 100).toFixed(2)}%`;
-      }
+const form = $("#orderForm");
+function updateBank() { $("#bankInfo").hidden = form.elements.payment.value !== "Bank Transfer"; }
+form.onchange = updateBank;
+form.onsubmit = e => {
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(form));
+  ["name", "address", "city", "phone"].forEach(k => f[k] = f[k].trim());
+  const err = !bag.length ? "Your bag is empty."
+    : !f.name || !f.address || !f.city ? "Please fill in your name, address and city."
+    : !/^(?:\+?94|0)\d{9}$/.test(f.phone.replace(/[\s-]/g, "")) ? "Please enter a valid Sri Lankan phone number." : "";
+  $("#formError").textContent = err;
+  if (err) return;
+  const t = totals();
+  const lines = bag.map((i, n) => { const p = byId(i.id); return `${n + 1}. ${title(p)} (${p.sku})\n   Size ${i.size} × ${i.qty} = ${money(i.qty * CONFIG.price)}`; });
+  const msg = [
+    "*NEW ORDER - RAVAGE CLOTHING*", "", ...lines, "",
+    `Subtotal: ${money(t.sub)}`,
+    promoOn ? `Discount (${CONFIG.promo.code}): -${money(t.disc)}` : null,
+    `Delivery: ${feeText()}`,
+    `*Total: ${money(t.total)}${CONFIG.deliveryFee === null ? " + delivery" : ""}*`, "",
+    "*Delivery Details*", `Name: ${f.name}`, `Address: ${f.address}`, `City: ${f.city}`, `Phone: ${f.phone}`, "",
+    `Payment: ${f.payment}`
+  ].filter(l => l !== null).join("\n");
+  store.set("ravage-customer", { name: f.name, address: f.address, city: f.city, phone: f.phone });
+  if (openWhatsApp(msg)) toast("Opening WhatsApp. Press send to place your order.");
+  else $("#formError").textContent = "Ordering isn't available yet: the store's WhatsApp number is not set.";
+};
 
-      function tick() {
-        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-        const ease = reducedMotion ? 1 : 0.14;
-        currentProgress += (targetProgress - currentProgress) * ease;
+const chat = () => openWhatsApp("Hi Ravage Clothing! I have a question.");
+$("#chatBtn").onclick = chat;
+$("#footerWa").onclick = e => { e.preventDefault(); chat(); };
+$("#topBtn").onclick = () => window.scrollTo({ top: 0, behavior: "smooth" });
+addEventListener("scroll", () => $("#topBtn").hidden = scrollY < 300, { passive: true });
+addEventListener("hashchange", route);
 
-        if (Math.abs(targetProgress - currentProgress) < 0.0002) {
-          currentProgress = targetProgress;
-        }
-
-        const frameIndex = Math.round(currentProgress * (FRAME_COUNT - 1));
-
-        if (frameIndex !== lastDrawnIndex || activeVariant !== lastDrawnVariant) {
-          drawFrame(activeVariant, frameIndex);
-        }
-
-        updateBeats(currentProgress);
-        requestAnimationFrame(tick);
-      }
-
-      window.addEventListener("scroll", updateScrollTarget, { passive: true });
-
-      window.addEventListener("resize", () => {
-        const nextVariant = getVariant();
-        if (nextVariant !== activeVariant) {
-          activeVariant = nextVariant;
-          preloadVariant(activeVariant);
-        }
-        resizeCanvas();
-        updateScrollTarget();
-      });
-
-      // Init
-      resizeCanvas();
-      preloadVariant(activeVariant);
-      updateScrollTarget();
-      requestAnimationFrame(tick);
-    })();
-  </script>
+/* ---- Init ---- */
+if (CONFIG.video) { $("#brandVideo").src = CONFIG.video; $("#videoBlock").hidden = false; }
+$("#year").textContent = new Date().getFullYear();
+$("#igLink").href = CONFIG.instagram; $("#fbLink").href = CONFIG.facebook; $("#ttLink").href = CONFIG.tiktok;
+$("#bankInfo").textContent = CONFIG.bankDetails;
+Object.entries(store.get("ravage-customer", null) || {}).forEach(([k, v]) => { if (form.elements[k]) form.elements[k].value = v; });
+route(); renderBag();
+</script>
 </body>
 </html>
