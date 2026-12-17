@@ -1,62 +1,420 @@
-import { createFileRoute } from "@tanstack/react-router";
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Garment Scroll Sequence</title>
+  <style>
+    :root {
+      --bg: #0a0a0a;
+      --fg: #f5f5f3;
+      --muted: rgba(245, 245, 243, 0.62);
+      --hairline: rgba(245, 245, 243, 0.16);
+    }
 
-import { ScrollSequence } from "@/components/ScrollSequence";
-import { SEQUENCES } from "@/lib/sequence";
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
 
-const TITLE = "Lady Centre — The Anatomy of a Saree";
-const DESCRIPTION =
-  "Scroll through the making of Lady Centre clothing: each piece taken apart, brought back together and shown in close-up.";
+    html,
+    body {
+      background: var(--bg);
+      color: var(--fg);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+      overscroll-behavior-y: none;
+    }
 
-export const Route = createFileRoute("/")({
-  head: () => ({
-    meta: [
-      { title: TITLE },
-      { name: "description", content: DESCRIPTION },
-      { property: "og:title", content: TITLE },
-      { property: "og:description", content: DESCRIPTION },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-    ],
-  }),
-  component: Index,
-});
+    /* Scroll container driving the 120-frame scrub */
+    .sequence-stage {
+      position: relative;
+      height: 550vh;
+      background: var(--bg);
+    }
 
-function Index() {
-  const [saree, tee] = SEQUENCES;
-  return (
-    <div className="bg-background text-foreground">
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-50 flex items-center justify-between px-6 py-6 md:px-10">
-        <span className="font-display text-xl tracking-wide text-foreground">Lady Centre</span>
-        <span className="eyebrow hidden text-muted-foreground sm:block">The Collection</span>
-      </header>
+    .sequence-sticky {
+      position: sticky;
+      top: 0;
+      width: 100%;
+      height: 100vh;
+      height: 100svh;
+      overflow: hidden;
+      background: var(--bg);
+    }
 
-      <main>
-        {saree && <ScrollSequence sequence={saree} lead />}
+    canvas#sequence-canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
 
-        <section className="stage-spotlight px-6 py-28 text-center md:py-44">
-          <p className="eyebrow text-primary">From occasion to everyday</p>
-          <h2 className="mx-auto mt-6 max-w-3xl font-display text-4xl leading-tight md:text-6xl">
-            The same care, in <em className="text-primary">every</em> piece.
-          </h2>
-          <p className="mx-auto mt-6 max-w-xl leading-relaxed text-muted-foreground md:text-lg">
-            What goes into our most intricate work goes into our simplest too.
-          </p>
-        </section>
+    /* Editorial text beats synced to script timeline */
+    .beats {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
 
-        {tee && <ScrollSequence sequence={tee} />}
+    .beat {
+      position: absolute;
+      left: clamp(1.5rem, 5vw, 5rem);
+      bottom: clamp(2.5rem, 8vh, 5.5rem);
+      max-width: 26rem;
+      opacity: 0;
+      transform: translateY(16px);
+      transition: opacity 0.45s ease, transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+    }
 
-        <section className="px-6 py-28 text-center md:py-44">
-          <p className="eyebrow text-muted-foreground">Lady Centre</p>
-          <p className="mx-auto mt-8 max-w-4xl font-display text-3xl italic leading-snug md:text-5xl">
-            “What you see is the silhouette. What you feel is everything underneath.”
-          </p>
-        </section>
-      </main>
+    .beat.is-active {
+      opacity: 1;
+      transform: translateY(0);
+    }
 
-      <footer className="flex flex-col items-center justify-between gap-3 border-t border-border px-6 py-8 text-muted-foreground sm:flex-row md:px-10">
-        <span className="font-display text-lg text-foreground">Lady Centre</span>
-        <span className="eyebrow">© 2026 Lady Centre</span>
-      </footer>
+    .beat-kicker {
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.65rem;
+    }
+
+    .beat h1,
+    .beat h2 {
+      font-size: clamp(1.75rem, 3.6vw, 3rem);
+      font-weight: 400;
+      letter-spacing: -0.025em;
+      line-height: 1.08;
+      margin-bottom: 0.75rem;
+    }
+
+    .beat p {
+      font-size: 0.95rem;
+      line-height: 1.55;
+      color: var(--muted);
+    }
+
+    /* Minimal loading + scroll progress UI */
+    .loader {
+      position: fixed;
+      inset: 0;
+      z-index: 20;
+      display: grid;
+      place-items: center;
+      background: var(--bg);
+      transition: opacity 0.5s ease, visibility 0.5s ease;
+    }
+
+    .loader.is-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loader-inner {
+      width: min(240px, 64vw);
+      text-align: center;
+    }
+
+    .loader-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--muted);
+      margin-bottom: 0.85rem;
+    }
+
+    .loader-track {
+      height: 1px;
+      background: var(--hairline);
+      overflow: hidden;
+    }
+
+    .loader-bar {
+      height: 100%;
+      width: 0%;
+      background: var(--fg);
+      transition: width 0.12s linear;
+    }
+
+    .scroll-progress {
+      position: fixed;
+      right: clamp(1rem, 3vw, 2rem);
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2px;
+      height: 110px;
+      background: var(--hairline);
+      z-index: 10;
+    }
+
+    .scroll-progress-fill {
+      width: 100%;
+      height: 0%;
+      background: var(--fg);
+    }
+
+    .after-section {
+      min-height: 60vh;
+      display: grid;
+      place-items: center;
+      padding: 4rem 1.5rem;
+      border-top: 1px solid var(--hairline);
+      text-align: center;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <!-- Initial preload overlay -->
+  <div class="loader" id="loader">
+    <div class="loader-inner">
+      <div class="loader-label" id="loader-label">Loading Sequence 0%</div>
+      <div class="loader-track">
+        <div class="loader-bar" id="loader-bar"></div>
+      </div>
     </div>
-  );
-}
+  </div>
+
+  <!-- Scroll indicator -->
+  <div class="scroll-progress" aria-hidden="true">
+    <div class="scroll-progress-fill" id="scroll-progress-fill"></div>
+  </div>
+
+  <!-- Sticky scroll sequence -->
+  <section class="sequence-stage" id="sequence-stage">
+    <div class="sequence-sticky">
+      <canvas id="sequence-canvas"></canvas>
+
+      <div class="beats">
+        <!-- 0.00 - 0.12: hero settle -->
+        <div class="beat" data-start="0.00" data-end="0.13">
+          <div class="beat-kicker">01 / Silhouette</div>
+          <h1>The Finished Piece</h1>
+          <p>Tailored outer shell in studio black. Scroll to inspect the internal construction.</p>
+        </div>
+
+        <!-- 0.12 - 0.50: take apart + hold -->
+        <div class="beat" data-start="0.20" data-end="0.49">
+          <div class="beat-kicker">02 / Deconstruction</div>
+          <h2>Layered Architecture</h2>
+          <p>Panels, interlining, and seam tape separate to reveal how weight and structure are balanced.</p>
+        </div>
+
+        <!-- 0.50 - 0.70: assembly -->
+        <div class="beat" data-start="0.54" data-end="0.72">
+          <div class="beat-kicker">03 / Assembly</div>
+          <h2>Precision Alignment</h2>
+          <p>Each component locks back into the main pattern with zero excess bulk.</p>
+        </div>
+
+        <!-- 0.70 - 1.00: push-in + close-up -->
+        <div class="beat" data-start="0.80" data-end="1.00">
+          <div class="beat-kicker">04 / Detail</div>
+          <h2>Surface &amp; Stitch</h2>
+          <p>High-density weave and reinforced finishing captured up close.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="after-section">
+    <div>
+      <p>End of sequence — add product specs, sizing, or purchase actions here.</p>
+    </div>
+  </section>
+
+  <script>
+    (() => {
+      // --- Config: match your Python script output ---
+      const GARMENT_NAME = "jacket"; // <name> passed to build-standin-frames.py
+      const FRAMES_BASE = "./public/frames"; // use "/frames" if public/ is web root
+      const FRAME_COUNT = 120;
+      const BG_COLOR = "#0a0a0a";
+      const FIT_MODE = "contain"; // "contain" preserves full garment; "cover" fills edge-to-edge
+
+      const stage = document.getElementById("sequence-stage");
+      const canvas = document.getElementById("sequence-canvas");
+      const ctx = canvas.getContext("2d", { alpha: false });
+      const loader = document.getElementById("loader");
+      const loaderLabel = document.getElementById("loader-label");
+      const loaderBar = document.getElementById("loader-bar");
+      const progressFill = document.getElementById("scroll-progress-fill");
+      const beats = [...document.querySelectorAll(".beat")];
+
+      const cache = {
+        landscape: new Array(FRAME_COUNT),
+        portrait: new Array(FRAME_COUNT),
+      };
+
+      let activeVariant = getVariant();
+      let currentProgress = 0;
+      let targetProgress = 0;
+      let lastDrawnVariant = null;
+      let lastDrawnIndex = -1;
+
+      function getVariant() {
+        return window.innerWidth >= window.innerHeight ? "landscape" : "portrait";
+      }
+
+      function frameUrl(variant, index) {
+        const num = String(index + 1).padStart(4, "0");
+        return `${FRAMES_BASE}/${GARMENT_NAME}/${variant}/frame_${num}.webp`;
+      }
+
+      function clamp(val, min, max) {
+        return Math.max(min, Math.min(max, val));
+      }
+
+      function resizeCanvas() {
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        canvas.width = Math.round(w * dpr);
+        canvas.height = Math.round(h * dpr);
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        lastDrawnIndex = -1; // force redraw
+      }
+
+      function preloadVariant(variant) {
+        const images = cache[variant];
+        let loadedCount = 0;
+
+        // If already populated, dismiss loader immediately
+        if (images[0] && images.every((img) => img && img.complete)) {
+          loader.classList.add("is-done");
+          return;
+        }
+
+        for (let i = 0; i < FRAME_COUNT; i++) {
+          if (images[i]) {
+            if (images[i].complete) loadedCount++;
+            continue;
+          }
+
+          const img = new Image();
+          img.decoding = "async";
+          img.src = frameUrl(variant, i);
+
+          img.onload = () => {
+            loadedCount++;
+            if (variant === activeVariant) {
+              const pct = Math.round((loadedCount / FRAME_COUNT) * 100);
+              loaderBar.style.width = `${pct}%`;
+              loaderLabel.textContent = `Loading Sequence ${pct}%`;
+
+              // Draw frame 1 as soon as it arrives
+              if (i === 0 && lastDrawnIndex === -1) {
+                drawFrame(variant, 0);
+              }
+              // Fade out loader once enough frames are buffered
+              if (loadedCount >= Math.min(FRAME_COUNT, 24) && images[0]?.complete) {
+                loader.classList.add("is-done");
+              }
+            }
+          };
+
+          img.onerror = () => {
+            loadedCount++;
+          };
+
+          images[i] = img;
+        }
+      }
+
+      function findNearestLoaded(variant, index) {
+        const list = cache[variant];
+        if (list[index]?.complete && list[index].naturalWidth > 0) return list[index];
+
+        for (let offset = 1; offset < FRAME_COUNT; offset++) {
+          const prev = list[index - offset];
+          if (prev?.complete && prev.naturalWidth > 0) return prev;
+          const next = list[index + offset];
+          if (next?.complete && next.naturalWidth > 0) return next;
+        }
+        return null;
+      }
+
+      function drawFrame(variant, index) {
+        const img = findNearestLoaded(variant, index);
+        if (!img) return;
+
+        const cw = canvas.clientWidth;
+        const ch = canvas.clientHeight;
+        const iw = img.naturalWidth;
+        const ih = img.naturalHeight;
+
+        const scale =
+          FIT_MODE === "cover"
+            ? Math.max(cw / iw, ch / ih)
+            : Math.min(cw / iw, ch / ih);
+
+        const dw = iw * scale;
+        const dh = ih * scale;
+        const dx = (cw - dw) * 0.5;
+        const dy = (ch - dh) * 0.5;
+
+        ctx.fillStyle = BG_COLOR;
+        ctx.fillRect(0, 0, cw, ch);
+        ctx.drawImage(img, dx, dy, dw, dh);
+
+        lastDrawnVariant = variant;
+        lastDrawnIndex = index;
+      }
+
+      function updateScrollTarget() {
+        const rect = stage.getBoundingClientRect();
+        const scrollable = stage.offsetHeight - window.innerHeight;
+        targetProgress = scrollable > 0 ? clamp(-rect.top / scrollable, 0, 1) : 0;
+      }
+
+      function updateBeats(p) {
+        for (const el of beats) {
+          const start = parseFloat(el.dataset.start);
+          const end = parseFloat(el.dataset.end);
+          el.classList.toggle("is-active", p >= start && p <= end);
+        }
+        progressFill.style.height = `${(p * 100).toFixed(2)}%`;
+      }
+
+      function tick() {
+        const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const ease = reducedMotion ? 1 : 0.14;
+        currentProgress += (targetProgress - currentProgress) * ease;
+
+        if (Math.abs(targetProgress - currentProgress) < 0.0002) {
+          currentProgress = targetProgress;
+        }
+
+        const frameIndex = Math.round(currentProgress * (FRAME_COUNT - 1));
+
+        if (frameIndex !== lastDrawnIndex || activeVariant !== lastDrawnVariant) {
+          drawFrame(activeVariant, frameIndex);
+        }
+
+        updateBeats(currentProgress);
+        requestAnimationFrame(tick);
+      }
+
+      window.addEventListener("scroll", updateScrollTarget, { passive: true });
+
+      window.addEventListener("resize", () => {
+        const nextVariant = getVariant();
+        if (nextVariant !== activeVariant) {
+          activeVariant = nextVariant;
+          preloadVariant(activeVariant);
+        }
+        resizeCanvas();
+        updateScrollTarget();
+      });
+
+      // Init
+      resizeCanvas();
+      preloadVariant(activeVariant);
+      updateScrollTarget();
+      requestAnimationFrame(tick);
+    })();
+  </script>
+</body>
+</html>
